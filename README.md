@@ -11,9 +11,9 @@ A SwiftUI financial dashboard for tracking equities, crypto, and macroeconomic d
 
 ## Requirements
 
-- iOS 17+ or macOS 14+
+- iOS 26+ or macOS 15+
 - Swift 5.9+
-- Xcode 15+
+- Xcode 16+
 
 ## Setup
 

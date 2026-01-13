@@ -767,37 +767,55 @@ struct ChartHeader: View {
     let selectedPoint: DataPoint?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(quote.symbol)
-                    .font(.title)
-                    .fontWeight(.bold)
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            // Symbol and name row
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
+                SymbolBadge(symbol: quote.symbol, isPositive: quote.isPositive)
 
-                if let name = quote.name {
-                    Text(name)
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                    Text(quote.symbol)
+                        .font(Typography.sectionHeader)
+
+                    if let name = quote.name {
+                        Text(name)
+                            .font(Typography.secondary)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Spacer()
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // Price display with animation
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.md) {
                 Text(displayPrice)
-                    .font(.system(size: 36, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(Typography.displayMedium)
+                    .contentTransition(.numericText())
 
-                VStack(alignment: .leading) {
-                    Text(quote.formattedChange)
-                    Text(quote.formattedChangePercent)
-                }
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(quote.isPositive ? .green : .red)
+                // Change badge
+                PriceChangeBadge(
+                    change: quote.formattedChange,
+                    changePercent: quote.formattedChangePercent,
+                    isPositive: quote.isPositive,
+                    isSelected: false
+                )
 
                 Spacer()
+
+                // Selected point date indicator
+                if let point = selectedPoint {
+                    Text(point.date, style: .date)
+                        .font(Typography.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, Spacing.sm)
+                        .padding(.vertical, Spacing.xxs)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Capsule())
+                }
             }
         }
-        .padding()
-        .background(.bar)
+        .padding(Spacing.md)
+        .background(.ultraThinMaterial)
     }
 
     private var displayPrice: String {
@@ -818,46 +836,62 @@ struct ChartHeader: View {
     }
 }
 
-/// Time range selector
+/// Time range selector with pill design
 struct RangeSelector: View {
     @Binding var selectedRange: TimeRange
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Spacing.xxs) {
             ForEach(TimeRange.allCases, id: \.self) { range in
                 Button {
-                    selectedRange = range
+                    withAnimation(AnimationPreset.spring) {
+                        selectedRange = range
+                    }
+                    HapticFeedback.selection()
                 } label: {
                     Text(range.rawValue)
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(selectedRange == range ? Color.accentColor : Color.clear)
-                        .foregroundStyle(selectedRange == range ? .white : .primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .font(Typography.caption)
+                        .fontWeight(selectedRange == range ? .semibold : .medium)
+                        .padding(.horizontal, Spacing.sm)
+                        .padding(.vertical, Spacing.xs)
+                        .background(
+                            selectedRange == range
+                                ? Color.accentColor
+                                : Color.clear
+                        )
+                        .foregroundStyle(selectedRange == range ? .white : .secondary)
+                        .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(4)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(Spacing.xxs)
+        .background(.ultraThinMaterial, in: Capsule())
     }
 }
 
-/// Placeholder while chart is loading
+/// Placeholder while chart is loading with animated icon
 struct ChartPlaceholder: View {
+    @State private var isAnimating = false
+
     var body: some View {
-        VStack {
-            ProgressView()
-                .scaleEffect(1.5)
+        VStack(spacing: Spacing.md) {
+            Image(systemName: "chart.line.uptrend.xyaxis")
+                .font(.system(size: 48))
+                .foregroundStyle(.tertiary)
+                .symbolEffect(.pulse, options: .repeating, value: isAnimating)
 
             Text("Loading chart data...")
-                .font(.caption)
+                .font(Typography.secondary)
                 .foregroundStyle(.secondary)
-                .padding(.top, 8)
+
+            ProgressView()
+                .scaleEffect(0.8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            isAnimating = true
+        }
     }
 }
 

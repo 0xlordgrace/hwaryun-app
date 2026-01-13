@@ -15,24 +15,12 @@ actor CacheManager {
         }
     }
 
-    /// In-flight request tracker to prevent duplicate requests
-    private struct InFlightRequest {
-        let task: Task<Any, Error>
-        let key: String
-    }
-
     // MARK: - Cache Storage
 
     private var quoteCache: [String: CacheEntry<Quote>] = [:]
     private var timeSeriesCache: [String: CacheEntry<TimeSeries>] = [:]
     private var ohlcCache: [String: CacheEntry<OHLCSeries>] = [:]
     private var searchCache: [String: CacheEntry<[SearchResult]>] = [:]
-
-    // MARK: - In-Flight Tracking
-
-    private var inFlightQuotes: [String: Task<Quote, Error>] = [:]
-    private var inFlightTimeSeries: [String: Task<TimeSeries, Error>] = [:]
-    private var inFlightOHLC: [String: Task<OHLCSeries, Error>] = [:]
 
     // MARK: - TTL Configuration
 
@@ -50,35 +38,17 @@ actor CacheManager {
     /// Get cached quote or fetch with provided closure
     func getQuote(
         symbol: String,
-        fetch: @escaping () async throws -> Quote
+        fetch: @Sendable @escaping () async throws -> Quote
     ) async throws -> Quote {
         // Check cache first
         if let entry = quoteCache[symbol], !entry.isExpired {
             return entry.value
         }
 
-        // Check for in-flight request
-        if let existingTask = inFlightQuotes[symbol] {
-            return try await existingTask.value
-        }
-
-        // Create new fetch task
-        let task = Task<Quote, Error> {
-            let quote = try await fetch()
-            await self.cacheQuote(quote)
-            return quote
-        }
-
-        inFlightQuotes[symbol] = task
-
-        do {
-            let result = try await task.value
-            inFlightQuotes.removeValue(forKey: symbol)
-            return result
-        } catch {
-            inFlightQuotes.removeValue(forKey: symbol)
-            throw error
-        }
+        // Fetch and cache
+        let quote = try await fetch()
+        cacheQuote(quote)
+        return quote
     }
 
     /// Cache a quote
@@ -93,7 +63,7 @@ actor CacheManager {
     /// Get multiple quotes with caching
     func getQuotes(
         symbols: [String],
-        fetchBatch: @escaping ([String]) async throws -> [Quote]
+        fetchBatch: @Sendable @escaping ([String]) async throws -> [Quote]
     ) async throws -> [Quote] {
         var results: [Quote] = []
         var symbolsToFetch: [String] = []
@@ -111,7 +81,7 @@ actor CacheManager {
         if !symbolsToFetch.isEmpty {
             let fetched = try await fetchBatch(symbolsToFetch)
             for quote in fetched {
-                await cacheQuote(quote)
+                cacheQuote(quote)
                 results.append(quote)
             }
         }
@@ -125,7 +95,7 @@ actor CacheManager {
     func getTimeSeries(
         symbol: String,
         range: TimeRange,
-        fetch: @escaping () async throws -> TimeSeries
+        fetch: @Sendable @escaping () async throws -> TimeSeries
     ) async throws -> TimeSeries {
         let key = "\(symbol)_\(range.rawValue)"
 
@@ -134,28 +104,10 @@ actor CacheManager {
             return entry.value
         }
 
-        // Check for in-flight request
-        if let existingTask = inFlightTimeSeries[key] {
-            return try await existingTask.value
-        }
-
-        // Create new fetch task
-        let task = Task<TimeSeries, Error> {
-            let series = try await fetch()
-            await self.cacheTimeSeries(series, key: key)
-            return series
-        }
-
-        inFlightTimeSeries[key] = task
-
-        do {
-            let result = try await task.value
-            inFlightTimeSeries.removeValue(forKey: key)
-            return result
-        } catch {
-            inFlightTimeSeries.removeValue(forKey: key)
-            throw error
-        }
+        // Fetch and cache
+        let series = try await fetch()
+        cacheTimeSeries(series, key: key)
+        return series
     }
 
     /// Cache time series data
@@ -173,7 +125,7 @@ actor CacheManager {
     func getOHLC(
         symbol: String,
         range: TimeRange,
-        fetch: @escaping () async throws -> OHLCSeries
+        fetch: @Sendable @escaping () async throws -> OHLCSeries
     ) async throws -> OHLCSeries {
         let key = "\(symbol)_\(range.rawValue)_ohlc"
 
@@ -182,28 +134,10 @@ actor CacheManager {
             return entry.value
         }
 
-        // Check for in-flight request
-        if let existingTask = inFlightOHLC[key] {
-            return try await existingTask.value
-        }
-
-        // Create new fetch task
-        let task = Task<OHLCSeries, Error> {
-            let series = try await fetch()
-            await self.cacheOHLC(series, key: key)
-            return series
-        }
-
-        inFlightOHLC[key] = task
-
-        do {
-            let result = try await task.value
-            inFlightOHLC.removeValue(forKey: key)
-            return result
-        } catch {
-            inFlightOHLC.removeValue(forKey: key)
-            throw error
-        }
+        // Fetch and cache
+        let series = try await fetch()
+        cacheOHLC(series, key: key)
+        return series
     }
 
     /// Cache OHLC data
@@ -220,7 +154,7 @@ actor CacheManager {
     /// Get cached search results or fetch with provided closure
     func getSearchResults(
         query: String,
-        fetch: @escaping () async throws -> [SearchResult]
+        fetch: @Sendable @escaping () async throws -> [SearchResult]
     ) async throws -> [SearchResult] {
         let key = query.lowercased()
 
@@ -273,30 +207,20 @@ actor CacheManager {
             quoteCount: quoteCache.count,
             timeSeriesCount: timeSeriesCache.count,
             ohlcCount: ohlcCache.count,
-            searchCount: searchCache.count,
-            inFlightQuotes: inFlightQuotes.count,
-            inFlightTimeSeries: inFlightTimeSeries.count,
-            inFlightOHLC: inFlightOHLC.count
+            searchCount: searchCache.count
         )
     }
 }
 
 /// Cache statistics
-struct CacheStatistics {
+struct CacheStatistics: Sendable {
     let quoteCount: Int
     let timeSeriesCount: Int
     let ohlcCount: Int
     let searchCount: Int
-    let inFlightQuotes: Int
-    let inFlightTimeSeries: Int
-    let inFlightOHLC: Int
 
     var totalCached: Int {
         quoteCount + timeSeriesCount + ohlcCount + searchCount
-    }
-
-    var totalInFlight: Int {
-        inFlightQuotes + inFlightTimeSeries + inFlightOHLC
     }
 }
 
@@ -305,29 +229,35 @@ struct CacheStatistics {
 extension YahooFinanceClient {
     /// Fetch quote with caching
     func fetchQuoteCached(symbol: String) async throws -> Quote {
-        try await CacheManager.shared.getQuote(symbol: symbol) {
-            try await self.fetchQuote(symbol: symbol)
+        let symbolCopy = symbol
+        return try await CacheManager.shared.getQuote(symbol: symbolCopy) { [self] in
+            try await self.fetchQuote(symbol: symbolCopy)
         }
     }
 
     /// Fetch history with caching
     func fetchHistoryCached(symbol: String, range: TimeRange) async throws -> TimeSeries {
-        try await CacheManager.shared.getTimeSeries(symbol: symbol, range: range) {
-            try await self.fetchHistory(symbol: symbol, range: range)
+        let symbolCopy = symbol
+        let rangeCopy = range
+        return try await CacheManager.shared.getTimeSeries(symbol: symbolCopy, range: rangeCopy) { [self] in
+            try await self.fetchHistory(symbol: symbolCopy, range: rangeCopy)
         }
     }
 
     /// Fetch OHLC with caching
     func fetchOHLCCached(symbol: String, range: TimeRange) async throws -> OHLCSeries {
-        try await CacheManager.shared.getOHLC(symbol: symbol, range: range) {
-            try await self.fetchOHLC(symbol: symbol, range: range)
+        let symbolCopy = symbol
+        let rangeCopy = range
+        return try await CacheManager.shared.getOHLC(symbol: symbolCopy, range: rangeCopy) { [self] in
+            try await self.fetchOHLC(symbol: symbolCopy, range: rangeCopy)
         }
     }
 
     /// Search with caching
     func searchSymbolsCached(query: String) async throws -> [SearchResult] {
-        try await CacheManager.shared.getSearchResults(query: query) {
-            try await self.searchSymbols(query: query)
+        let queryCopy = query
+        return try await CacheManager.shared.getSearchResults(query: queryCopy) { [self] in
+            try await self.searchSymbols(query: queryCopy)
         }
     }
 }
@@ -335,9 +265,11 @@ extension YahooFinanceClient {
 extension CoinGeckoClient {
     /// Fetch price history with caching
     func fetchPriceHistoryCached(symbol: String, days: Int) async throws -> TimeSeries {
-        let range = TimeRange.allCases.first { $0.coinGeckoDays == days } ?? .month1
-        return try await CacheManager.shared.getTimeSeries(symbol: symbol, range: range) {
-            try await self.fetchPriceHistory(symbol: symbol, days: days)
+        let symbolCopy = symbol
+        let daysCopy = days
+        let range = TimeRange.allCases.first { $0.coinGeckoDays == daysCopy } ?? .month1
+        return try await CacheManager.shared.getTimeSeries(symbol: symbolCopy, range: range) { [self] in
+            try await self.fetchPriceHistory(symbol: symbolCopy, days: daysCopy)
         }
     }
 }

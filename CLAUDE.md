@@ -23,11 +23,11 @@ open .swiftpm/xcode/package.xcworkspace
 
 ## Architecture Overview
 
-HwaryunApp is a SwiftUI financial dashboard for iOS 17+ and macOS 14+ that displays real-time quotes for equities, crypto, and macroeconomic data.
+HwaryunApp is a SwiftUI financial dashboard for iOS 26+ and macOS 15+ that displays real-time quotes for equities, crypto, and macroeconomic data.
 
 ### Core Patterns
 
-- **State Management**: Single `AppState` class using `@Observable` (iOS 17+), injected via SwiftUI environment
+- **State Management**: Single `AppState` class using `@Observable`, injected via SwiftUI environment
 - **Concurrency**: All network clients are `actor`-isolated for thread safety. WebSocket connections use `AsyncStream` for real-time updates
 - **Retry Logic**: Network clients implement exponential backoff with jitter (±25%) for resilience
 

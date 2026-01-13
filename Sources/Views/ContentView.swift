@@ -3,7 +3,7 @@ import SwiftUI
 /// Main content view with tab navigation
 struct ContentView: View {
     @Environment(AppState.self) private var appState
-    @State private var columnVisibility: NavigationSplitViewVisibility = .doubleColumn
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     // Use optional selection for proper iOS navigation behavior
     @State private var selectedTabOptional: String?
 
@@ -99,59 +99,82 @@ struct StatusBar: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        HStack {
-            // WebSocket status indicator
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 8, height: 8)
-
-                Text(statusText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+        HStack(spacing: Spacing.sm) {
+            // WebSocket status indicator with pill design
+            StatusPill(status: appState.webSocketStatus)
 
             Spacer()
 
-            // Loading indicator
+            // Loading indicator with subtle animation
             if appState.isLoading {
-                ProgressView()
-                    .scaleEffect(0.7)
+                HStack(spacing: Spacing.xs) {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                    Text("Updating...")
+                        .font(Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
-            // Error message
+            // Error message with icon
             if let error = appState.errorMessage {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                HStack(spacing: Spacing.xxs) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                    Text(error)
+                        .font(Typography.caption)
+                }
+                .foregroundStyle(FinancialColor.loss)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.horizontal, Spacing.md)
+        .padding(.vertical, Spacing.xs)
+        .background(.ultraThinMaterial)
+    }
+}
+
+/// Connection status pill indicator
+struct StatusPill: View {
+    let status: WebSocketStatus
+
+    var body: some View {
+        HStack(spacing: Spacing.xxs) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 8, height: 8)
+                .shadow(color: statusColor.opacity(0.5), radius: 4)
+
+            Text(statusText)
+                .font(Typography.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, Spacing.sm)
+        .padding(.vertical, Spacing.xxs)
+        .background(statusColor.opacity(0.1))
+        .clipShape(Capsule())
     }
 
     private var statusColor: Color {
-        switch appState.webSocketStatus {
+        switch status {
         case .connected:
-            return .green
+            return FinancialColor.gain
         case .connecting, .reconnecting:
             return .yellow
         case .disconnected:
-            return .red
+            return FinancialColor.loss
         }
     }
 
     private var statusText: String {
-        switch appState.webSocketStatus {
+        switch status {
         case .connected:
             return "Live"
         case .connecting:
             return "Connecting..."
         case .reconnecting(let attempt):
-            return "Reconnecting (\(attempt))..."
+            return "Retry \(attempt)"
         case .disconnected:
-            return "Disconnected"
+            return "Offline"
         }
     }
 }
